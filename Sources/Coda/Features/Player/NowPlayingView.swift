@@ -68,7 +68,8 @@ struct NowPlayingView: View {
     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
     #if os(iOS)
     // Restore the last explicit lyric/artwork choice across presentations and launches.
-    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = true
+    // Default to the artwork page: it now shows live lyrics under the title.
+    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = false
     @State private var loadedArtwork = CachedImageState()
     @State private var loadedArtworkColors: ArtworkColors = .fallback
     @State private var portraitLyricsEntrancePresented = true
@@ -1131,8 +1132,9 @@ struct NowPlayingView: View {
         .accessibilityIdentifier("portraitNowPlaying")
     }
 
-    /// Artwork occupies the space above metadata and the same playback controls.
-    /// Its size follows the available height so small phones keep every control reachable.
+    /// Artwork occupies the space above metadata, live lyrics and the same
+    /// playback controls. Its size follows the available height so small phones
+    /// keep every control reachable.
     private func portraitArtworkContent(width: CGFloat, measuresArtwork: Bool = false) -> some View {
         GeometryReader { available in
             let controlsWidth = portraitControlsWidth(availableWidth: width)
@@ -1140,8 +1142,10 @@ struct NowPlayingView: View {
             let controlsHeight = metrics.progressHeight + metrics.progressGap
                 + metrics.transportHeight + metrics.transportGap
                 + metrics.volumeHeight + metrics.utilityGap + metrics.utilityHeight
+            let lyricsHeight = NowPlayingInlineLyricsResolver.reservedHeight
+            let hideArtworkChrome = showsPortraitVerticalMV && portraitControlsCollapsed
             let coverSize = max(0, min(width,
-                available.size.height - controlsHeight - iPadMetadataHeight - 32))
+                available.size.height - controlsHeight - iPadMetadataHeight - lyricsHeight - 32))
             VStack(spacing: 0) {
                 portraitArtworkLink(size: coverSize, expanded: true)
                     .background {
@@ -1166,16 +1170,33 @@ struct NowPlayingView: View {
                 .frame(minHeight: iPadMetadataHeight)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 20)
-                .padding(.bottom, 12)
-                .offset(y: showsPortraitVerticalMV && portraitControlsCollapsed && !reducePlayerMotion ? 90 : 0)
-                .opacity(showsPortraitVerticalMV && portraitControlsCollapsed ? 0 : 1)
-                .allowsHitTesting(!(showsPortraitVerticalMV && portraitControlsCollapsed))
+                .padding(.bottom, 8)
+                .offset(y: hideArtworkChrome && !reducePlayerMotion ? 90 : 0)
+                .opacity(hideArtworkChrome ? 0 : 1)
+                .allowsHitTesting(!hideArtworkChrome)
                 .animation(portraitInterfaceAnimation(duration: 0.24), value: portraitControlsCollapsed)
+                NowPlayingInlineLyrics(onOpenFullLyrics: openPortraitFullScreenLyrics)
+                    .frame(width: controlsWidth, height: lyricsHeight)
+                    .opacity(hideArtworkChrome ? 0 : 1)
+                    .allowsHitTesting(!hideArtworkChrome)
+                    .accessibilityHidden(hideArtworkChrome)
+                    .animation(portraitInterfaceAnimation(duration: 0.24), value: portraitControlsCollapsed)
                 Color.clear.frame(height: controlsHeight)
                     .accessibilityHidden(true)
             }
             .frame(width: width, height: available.size.height)
         }
+    }
+
+    private func openPortraitFullScreenLyrics() {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            portraitControlsCollapsed = false
+        }
+        playlistTrack = nil
+        iPadPanel = .lyrics
+        showsSingleColumnLyrics = true
     }
 
     /// One overlay travels between the stationary artwork-page measurement and
@@ -1683,7 +1704,7 @@ struct NowPlayingView: View {
                 }
                 .accessibilityValue(iPadPanel == .lyrics && playlistTrack == nil
                     && (!allowsArtwork || showsSingleColumnLyrics) ? "已显示" : "已收起")
-                .accessibilityHint(allowsArtwork ? "切换歌词与大封面" : "显示歌词")
+                .accessibilityHint(allowsArtwork ? "切换全屏歌词与封面歌词" : "显示歌词")
                 .accessibilityIdentifier("portraitLyricsToggle")
                 #else
                 EmptyView()
