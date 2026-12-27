@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-ios-ipa:
@@ -56,3 +56,14 @@ jobs:
           name: Coda-iOS-ipa
           path: dist/Coda-iOS.ipa
           if-no-files-found: error
+
+      - name: Publish unsigned IPA to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view ios-ipa-latest >/dev/null 2>&1; then
+            gh release upload ios-ipa-latest dist/Coda-iOS.ipa --clobber
+            gh release edit ios-ipa-latest --target "$GITHUB_SHA" --notes "Automated unsigned iOS IPA build from main ($GITHUB_SHA)."
+          else
+            gh release create ios-ipa-latest dist/Coda-iOS.ipa --prerelease --target "$GITHUB_SHA" --title "Coda iOS Unsigned IPA (Latest)" --notes "Automated unsigned iOS IPA build from main ($GITHUB_SHA)."
+          fi
